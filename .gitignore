@@ -1,0 +1,74 @@
+# ------------------------------------------------------------
+# Keep data out of GitHub.
+# Raw BCAD files live in "01 Raw Data" outside this repository,
+# and processed map data is handled separately. These rules are
+# a safety net so a data file is never uploaded by accident.
+# ------------------------------------------------------------
+
+# Spreadsheets and tables
+*.csv
+*.tsv
+*.txt.gz
+*.xlsx
+*.xls
+*.xlsm
+*.mdb
+*.accdb
+*.dbf
+*.parquet
+*.feather
+*.sqlite
+*.db
+*.duckdb
+
+# GIS files
+*.shp
+*.shx
+*.prj
+*.cpg
+*.sbn
+*.sbx
+*.gdb/
+*.gpkg
+*.geojson
+*.topojson
+*.kml
+*.kmz
+*.pmtiles
+*.mbtiles
+
+# Archives
+*.zip
+*.7z
+*.rar
+*.tar
+*.gz
+
+# Any local data folders
+data/
+raw/
+processed/
+
+# Secrets and local settings
+.env
+.env.*
+.Renviron
+*.key
+
+# R and Python working files
+.Rhistory
+.RData
+.Rproj.user/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Node and Netlify build folders
+node_modules/
+.netlify/
+dist/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
