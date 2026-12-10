@@ -17,6 +17,25 @@
   ];
   const TYPE = Object.fromEntries(TYPES.map(t => [t.key, t]));
 
+  // ---- Land value per acre classes (breaks set from the 2026 countywide spread) ----
+  const PPA = [
+    { min: 0,       label: "Under $100K",     color: "#46337E" },
+    { min: 100000,  label: "$100K – $200K",   color: "#365C8D" },
+    { min: 200000,  label: "$200K – $300K",   color: "#277F8E" },
+    { min: 300000,  label: "$300K – $400K",   color: "#1FA187" },
+    { min: 400000,  label: "$400K – $500K",   color: "#4AC16D" },
+    { min: 500000,  label: "$500K – $750K",   color: "#9FDA3A" },
+    { min: 750000,  label: "$750K – $1.5M",   color: "#D8E219" },
+    { min: 1500000, label: "$1.5M and up",    color: "#FDE725" },
+  ];
+  const PPA_NONE = "#5C6370";
+  const ppaExpr = ["/", ["to-number", ["get", "lv"], 0], ["max", ["to-number", ["get", "ac"], 0], 0.000001]];
+  const ppaColor = ["case",
+    ["any", ["!", ["has", "lv"]], ["<=", ["to-number", ["get", "lv"], 0], 0], ["<=", ["to-number", ["get", "ac"], 0], 0]], PPA_NONE,
+    ["step", ppaExpr, PPA[0].color, ...PPA.slice(1).flatMap(c => [c.min, c.color])]];
+  const typeColor = ["match", ["get", "c"], ...TYPES.flatMap(t => [t.key, t.color]), "#C9B79C"];
+  const perAcre = p => { const lv = num(p.lv), ac = num(p.ac); return lv > 0 && ac > 0 ? lv / ac : null; };
+
   // ---- Map backgrounds ----
   const BASEMAPS = {
     light: "https://tiles.openfreemap.org/styles/positron",
@@ -41,7 +60,9 @@
   const num = v => v == null || v === "" ? null : Number(v);
 
   // ---- State ----
-  const state = { base: "dark", types: new Set(TYPES.map(t => t.key)), selected: null };
+  const params = new URLSearchParams(location.search);
+  const state = { base: "dark", types: new Set(TYPES.map(t => t.key)), selected: null,
+                  color: params.get("color") === "ppa" ? "ppa" : "type" };
 
   // ---- Map ----
   if (window.pmtiles && CFG.tilesUrl) {
@@ -84,7 +105,7 @@
     map.addLayer({
       id: "parcels-fill", type: "fill", source: "parcels", ...layerSource,
       paint: {
-        "fill-color": ["match", ["get", "c"], ...TYPES.flatMap(t => [t.key, t.color]), "#C9B79C"],
+        "fill-color": state.color === "ppa" ? ppaColor : typeColor,
         "fill-opacity": ["case", ["boolean", ["feature-state", "hover"], false], Math.min(fillOpacity + 0.25, 0.95), fillOpacity],
       },
     });
@@ -116,6 +137,28 @@
     map.setStyle(BASEMAPS[base], { diff: false });
   }
   document.querySelectorAll(".basemaps button").forEach(b => b.onclick = () => setBase(b.dataset.base));
+
+  // ---- Color mode ----
+  function setColor(mode) {
+    state.color = mode;
+    document.querySelectorAll(".seg button").forEach(b => b.classList.toggle("on", b.dataset.color === mode));
+    $("ppa-legend").hidden = mode !== "ppa";
+    if (map.getLayer("parcels-fill")) map.setPaintProperty("parcels-fill", "fill-color", mode === "ppa" ? ppaColor : typeColor);
+    setParam("color", mode === "ppa" ? "ppa" : null);
+  }
+  $("ppa-legend").innerHTML = PPA.map(c => `<div class="row"><span class="sw" style="background:${c.color}"></span>${c.label}</div>`).join("")
+    + `<div class="row"><span class="sw" style="background:${PPA_NONE}"></span>No land value or acreage</div>`
+    + `<div class="note">BCAD ${CFG.dataYear} land value divided by acres. Small lots show high per-acre values.</div>`;
+  document.querySelectorAll(".seg button").forEach(b => b.onclick = () => setColor(b.dataset.color));
+
+  // ---- Page address (shareable links) ----
+  // ?p=<property ID> opens that parcel; ?color=ppa opens the value-per-acre colors.
+  // The map position stays in the part after # (handled by the map itself).
+  function setParam(key, value) {
+    const u = new URL(location.href);
+    value == null ? u.searchParams.delete(key) : u.searchParams.set(key, value);
+    history.replaceState(history.state, "", u.pathname + (u.search || "") + u.hash);
+  }
 
   // ---- Filters ----
   function range(field, minId, maxId) {
@@ -192,22 +235,31 @@
         <tr><td>Land</td><td>${money(num(p.lv))}</td></tr>
         <tr><td>Improvements</td><td>${money(num(p.iv))}</td></tr>
         <tr><td>Acres</td><td>${ac == null ? "–" : ac.toFixed(3)}</td></tr>
+        <tr><td>Land value per acre</td><td>${money(perAcre(p))}</td></tr>
         <tr><td>Building sq ft</td><td>${sf ? sf.toLocaleString() : "–"}</td></tr>
         <tr><td>Year built</td><td>${yb || "–"}</td></tr>
         <tr><td>ZIP code</td><td>${p.z || "–"}</td></tr>
         <tr><td>Property ID</td><td>${p.id}</td></tr>
       </table>
       <a class="cta" target="_blank" rel="noopener"
-         href="https://bexar.trueautomation.com/clientdb/Property.aspx?cid=110&prop_id=${encodeURIComponent(p.id)}">View official BCAD record &rarr;</a>`;
+         href="https://bexar.trueautomation.com/clientdb/Property.aspx?cid=110&prop_id=${encodeURIComponent(p.id)}">View official BCAD record &rarr;</a>
+      <button id="share" class="share">Copy link to this parcel</button>`;
     $("card").hidden = false;
     select(p.id);
+    setParam("p", p.id);
+    $("share").onclick = () => copyLink();
   }
   function select(id) {
     state.selected = id;
     if (map.getLayer("parcels-selected"))
       map.setFilter("parcels-selected", ["==", ["to-string", ["get", "id"]], id ? String(id) : "__none__"]);
   }
-  $("card-close").onclick = () => { $("card").hidden = true; select(null); };
+  $("card-close").onclick = () => { $("card").hidden = true; select(null); setParam("p", null); };
+  function copyLink() {
+    const url = location.href, done = () => { $("share").textContent = "Link copied"; setTimeout(() => $("share") && ($("share").textContent = "Copy link to this parcel"), 2000); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(url).then(done, () => prompt("Copy this link:", url));
+    else prompt("Copy this link:", url);
+  }
 
   map.on("click", "parcels-fill", e => showCard(e.features[0].properties));
   let hovered = null;
@@ -253,10 +305,10 @@
     const ps = visibleParcels();
     const cols = [["id", "property_id"], ["a", "address"], ["z", "zip"], ["c", "type"], ["sc", "bcad_code"],
                   ["tv", "total_value"], ["lv", "land_value"], ["iv", "improvement_value"], ["ac", "acres"],
-                  ["sf", "building_sqft"], ["yb", "year_built"]];
+                  ["sf", "building_sqft"], ["yb", "year_built"], ["ppa", "land_value_per_acre"]];
     const esc = v => v == null ? "" : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
     const rows = [cols.map(c => c[1]).join(",")].concat(
-      ps.map(p => cols.map(([k]) => esc(k === "c" ? (TYPE[p.c] || TYPE.oth).label : p[k])).join(",")));
+      ps.map(p => cols.map(([k]) => esc(k === "c" ? (TYPE[p.c] || TYPE.oth).label : k === "ppa" ? (perAcre(p) == null ? "" : Math.round(perAcre(p))) : p[k])).join(",")));
     const blob = new Blob([rows.join("\n")], { type: "text/csv" });
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `bexar-parcels-${CFG.dataYear}.csv` });
     a.click(); URL.revokeObjectURL(a.href);
@@ -296,15 +348,50 @@
       $("results").querySelectorAll("li[data-i]").forEach(li => li.onclick = () => {
         const h = hits[li.dataset.i];
         $("results").hidden = true;
-        map.flyTo({ center: [h.lon, h.lat], zoom: 18 });
-        map.once("idle", () => {
-          const f = map.queryRenderedFeatures({ layers: ["parcels-fill"] }).find(f => String(f.properties.id) === String(h.id));
-          if (f) showCard(f.properties); else select(h.id);
-        });
+        goToParcel(h.id, h.lon, h.lat, true);
       });
     }, 250);
   });
   document.addEventListener("click", e => { if (!e.target.closest(".search")) $("results").hidden = true; });
+
+  // Move to a parcel and open its card once its shape has loaded.
+  function goToParcel(id, lon, lat, animate) {
+    const view = { center: [lon, lat], zoom: Math.max(map.getZoom(), 17.5) };
+    animate ? map.flyTo(view) : map.jumpTo(view);
+    const tryOpen = (left) => map.once("idle", () => {
+      const f = map.getLayer("parcels-fill") && map.queryRenderedFeatures({ layers: ["parcels-fill"] })
+        .find(f => String(f.properties.id) === String(id));
+      if (f) showCard(f.properties);
+      else if (left > 0) setTimeout(() => tryOpen(left - 1), 400);
+      else select(id);
+    });
+    tryOpen(5);
+  }
+
+  // Opened from a shared parcel link: find the parcel's location, then open it.
+  const linkedId = (params.get("p") || "").trim();
+  if (/^\d+$/.test(linkedId)) {
+    shard("id_" + linkedId.slice(-2).padStart(2, "0")).then(rows => {
+      const r = rows.find(r => String(r[0]) === linkedId);
+      if (!r) return;
+      const go = () => goToParcel(r[0], r[1], r[2], false);
+      map.loaded() ? go() : map.once("load", go);
+    });
+  }
+
+  // ---- Zoom hint and loading bar ----
+  const updateHint = () => $("hint").classList.toggle("off", map.getZoom() >= 14);
+  map.on("zoomend", updateHint); updateHint();
+  let loadTimer;
+  map.on("dataloading", () => { clearTimeout(loadTimer); loadTimer = setTimeout(() => $("loading").hidden = false, 250); });
+  map.on("idle", () => { clearTimeout(loadTimer); $("loading").hidden = true; });
+
+  // ---- About ----
+  $("about-open").onclick = () => $("about").showModal();
+  $("about-close").onclick = () => $("about").close();
+  $("about").addEventListener("click", e => { if (e.target === $("about")) $("about").close(); });
+
+  setColor(state.color);
 
   // ---- Mobile panel ----
   $("panel-toggle").onclick = () => $("panel").classList.toggle("open");
