@@ -51,4 +51,6 @@ The code in this repository is released under the [MIT License](LICENSE). The da
 
 ## About
 
-A Cortex CRE project.
+Independent Civic Data Project · Adrian Arevalo · [Cortex CRE](https://cortexcre.com)
+
+Questions, ideas or data requests: adrian@cortexcre.com
