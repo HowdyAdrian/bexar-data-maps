@@ -41,7 +41,7 @@
   const num = v => v == null || v === "" ? null : Number(v);
 
   // ---- State ----
-  const state = { base: "light", types: new Set(TYPES.map(t => t.key)), selected: null };
+  const state = { base: "dark", types: new Set(TYPES.map(t => t.key)), selected: null };
 
   // ---- Map ----
   if (window.pmtiles && CFG.tilesUrl) {
@@ -50,10 +50,22 @@
   }
   const map = new maplibregl.Map({
     container: "map",
-    style: BASEMAPS.light,
+    style: BASEMAPS.dark,
     center: [-98.49, 29.43], zoom: 11, minZoom: 9, maxZoom: 19,
     hash: true,
     attributionControl: { compact: true },
+  });
+  // If a background map can't load (offline, blocked network), fall back to a plain
+  // background so the parcels still show.
+  const plain = () => ({ version: 8, sources: {}, layers: [{ id: "bg", type: "background",
+    paint: { "background-color": state.base === "light" ? "#E9ECEF" : "#0E1116" } }] });
+  let stylePending = true;   // true while a background map is loading
+  map.on("error", e => {
+    if (stylePending) {
+      stylePending = false;
+      console.warn("Background map unavailable; using a plain background.", e.error);
+      map.setStyle(plain(), { diff: false });
+    }
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
   map.addControl(new maplibregl.GeolocateControl({}), "bottom-right");
@@ -88,6 +100,7 @@
     applyFilters();
   }
   map.on("style.load", () => {
+    stylePending = false;
     if (!CFG.geojson && !CFG.tilesUrl) {
       $("inview").innerHTML = "The parcel layer is not connected yet: set tilesUrl in config.js.";
       return;
@@ -99,7 +112,8 @@
     state.base = base;
     document.body.dataset.theme = base === "light" ? "light" : "dark";
     document.querySelectorAll(".basemaps button").forEach(b => b.classList.toggle("on", b.dataset.base === base));
-    map.setStyle(BASEMAPS[base]);
+    stylePending = true;
+    map.setStyle(BASEMAPS[base], { diff: false });
   }
   document.querySelectorAll(".basemaps button").forEach(b => b.onclick = () => setBase(b.dataset.base));
 
