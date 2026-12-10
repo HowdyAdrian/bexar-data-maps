@@ -20,7 +20,7 @@ os.makedirs(os.path.join(site, "meta"), exist_ok=True)
 addresses = collections.defaultdict(list)
 ids = collections.defaultdict(list)
 counts = collections.Counter()
-zip_box, zip_n = {}, collections.Counter()
+zip_pts = collections.defaultdict(lambda: ([], []))
 
 def shard_letter(address):
     """First letter of the first word that starts with a letter (the street name)."""
@@ -45,9 +45,7 @@ with open(src) as f:
 
         z = p.get("z")
         if z:
-            zip_n[z] += 1
-            b = zip_box.get(z, [lon, lat, lon, lat])
-            zip_box[z] = [min(b[0], lon), min(b[1], lat), max(b[2], lon), max(b[3], lat)]
+            zip_pts[z][0].append(lon); zip_pts[z][1].append(lat)
 
         address = p.get("a", "")
         if address:
@@ -60,7 +58,15 @@ for k, rows in addresses.items():
 for k, rows in ids.items():
     json.dump(rows, open(os.path.join(site, "search", f"id_{k}.json"), "w"), separators=(",", ":"))
 
-meta = {"zips": {z: b for z, b in sorted(zip_box.items()) if zip_n[z] >= 25},
+def pct(values, f):
+    v = sorted(values)
+    return v[int(f * (len(v) - 1))]
+
+# ZIP areas use the 2nd-98th percentile of parcel locations, so a few
+# parcels with stray addresses don't stretch the box across the county.
+zip_box = {z: [pct(lo, .02), pct(la, .02), pct(lo, .98), pct(la, .98)]
+           for z, (lo, la) in zip_pts.items() if len(lo) >= 25}
+meta = {"zips": dict(sorted(zip_box.items())),
         "counts": counts, "total": sum(counts.values()), "dataYear": 2026}
 json.dump(meta, open(os.path.join(site, "meta", "meta.json"), "w"), separators=(",", ":"))
 print(f"{sum(counts.values()):,} parcels; {len(meta['zips'])} ZIP codes")
