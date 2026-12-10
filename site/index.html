@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bexar Data Maps</title>
+  <meta name="description" content="Explore every parcel in Bexar County, Texas: property type, appraised values, acreage and year built, from public Bexar Appraisal District data.">
+  <meta name="theme-color" content="#00B4D8">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-theme="light">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark"></span>
+      <div>
+        <h1>Bexar Data Maps</h1>
+        <p class="sub">Every parcel in Bexar County &middot; <span id="data-year">BCAD 2026</span> values</p>
+      </div>
+    </div>
+    <div class="search">
+      <input id="search" type="search" placeholder="Search an address or property ID" autocomplete="off" aria-label="Search an address or property ID">
+      <ul id="results" class="results" hidden></ul>
+    </div>
+    <div class="basemaps" role="group" aria-label="Map style">
+      <button data-base="light" class="on">Light</button>
+      <button data-base="dark">Dark</button>
+      <button data-base="satellite">Satellite</button>
+    </div>
+    <button id="panel-toggle" class="panel-toggle" aria-label="Show filters">Filters</button>
+  </header>
+
+  <aside id="panel" class="panel">
+    <section>
+      <h2>Jump to ZIP code</h2>
+      <select id="zip"><option value="">Choose a ZIP code</option></select>
+    </section>
+
+    <section>
+      <div class="row-head">
+        <h2>Property type</h2>
+        <button id="types-all" class="link">All</button>
+      </div>
+      <div id="types" class="types"></div>
+    </section>
+
+    <section>
+      <h2>Filters</h2>
+      <label class="field">Total value
+        <span class="pair"><input id="v-min" type="number" min="0" step="10000" placeholder="Min $"><input id="v-max" type="number" min="0" step="10000" placeholder="Max $"></span>
+      </label>
+      <label class="field">Year built
+        <span class="pair"><input id="y-min" type="number" min="1800" max="2030" placeholder="From"><input id="y-max" type="number" min="1800" max="2030" placeholder="To"></span>
+      </label>
+      <label class="field">Acres
+        <span class="pair"><input id="a-min" type="number" min="0" step="0.1" placeholder="Min"><input id="a-max" type="number" min="0" step="0.1" placeholder="Max"></span>
+      </label>
+      <button id="reset" class="btn">Reset filters</button>
+    </section>
+
+    <section>
+      <h2>In view</h2>
+      <div id="inview" class="inview muted">Zoom in to see a summary of the parcels on screen.</div>
+      <button id="download" class="btn" disabled>Download parcels in view (CSV)</button>
+    </section>
+
+    <section class="about">
+      <p>Values are the Bexar Appraisal District's appraised values for property tax purposes. They are not sale prices. This map is not an official or legal record; check BCAD for anything that matters.</p>
+      <p>Free and open source. <a href="https://github.com/HowdyAdrian/bexar-data-maps" target="_blank" rel="noopener">View the project on GitHub</a>.</p>
+    </section>
+  </aside>
+
+  <main id="map"></main>
+
+  <article id="card" class="card" hidden>
+    <button id="card-close" class="card-close" aria-label="Close">&times;</button>
+    <div id="card-body"></div>
+  </article>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/pmtiles@3.2.1/dist/pmtiles.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
