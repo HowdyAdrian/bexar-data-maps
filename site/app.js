@@ -386,6 +386,13 @@
   map.on("dataloading", () => { clearTimeout(loadTimer); loadTimer = setTimeout(() => $("loading").hidden = false, 250); });
   map.on("idle", () => { clearTimeout(loadTimer); $("loading").hidden = true; });
 
+  // ---- Contact email (put together in the browser so spam bots can't read it from the page) ----
+  document.querySelectorAll("a.mail").forEach(el => {
+    const addr = el.dataset.u + "@" + el.dataset.d;
+    el.href = "mailto:" + addr + "?subject=" + encodeURIComponent("Bexar Data Maps");
+    el.textContent = addr;
+  });
+
   // ---- About ----
   $("about-open").onclick = () => $("about").showModal();
   $("about-close").onclick = () => $("about").close();
