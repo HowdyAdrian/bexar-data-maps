@@ -613,7 +613,7 @@
     const el = $("intro");
     if (!document.body.classList.contains("intro-on")) { el.remove(); return; }
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const home = { center: [-98.49, 29.43], zoom: 11 };
+    const home = { center: [-98.492, 29.431], zoom: 12.25 }; // land on the urban core; its tiles are already loaded
 
     // Slow push-in, framed tight on the urban core so the county line never shows.
     const from = { lng: -98.497, lat: 29.437, z: 12.55 }, to = { lng: -98.488, lat: 29.428, z: 12.95 }, span = 45000;
@@ -684,10 +684,11 @@
       cancelAnimationFrame(raf);
       ready();
       bloom();
-      map.easeTo({ ...home, duration: reduce ? 0 : 1600, easing: t => 1 - Math.pow(1 - t, 3) });
       el.classList.add("leaving");
       document.body.classList.remove("intro-on");
       document.body.classList.add("intro-in");
+      map.resize();                                // map returns to its normal frame first
+      map.easeTo({ ...home, duration: reduce ? 0 : 1600, easing: t => 1 - Math.pow(1 - t, 3) });
       document.removeEventListener("keydown", onKey);
       setTimeout(() => { el.remove(); document.body.classList.remove("intro-in"); }, 1400);
     }
