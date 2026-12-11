@@ -637,7 +637,7 @@
       savedFill = map.getPaintProperty("parcels-fill", "fill-opacity");
       map.setPaintProperty("parcels-fill", "fill-opacity", 0);
       map.addLayer({ id: "intro-lines", type: "line", source: "parcels", ...layerSource,
-        paint: { "line-color": "#00B4D8", "line-opacity": 0.34, "line-width": 0.5 } });
+        paint: { "line-color": "#00B4D8", "line-opacity": 0.6, "line-width": 0.7 } });
       map.once("idle", ready);                     // reveal once the first view has drawn
     }
     map.on("styledata", blueprint);
@@ -650,7 +650,7 @@
       const fade = now => {
         const k = Math.min(1, (now - t1) / D), e = 1 - Math.pow(1 - k, 3);
         if (map.getLayer("parcels-fill")) map.setPaintProperty("parcels-fill", "fill-opacity", target * e);
-        if (map.getLayer("intro-lines")) map.setPaintProperty("intro-lines", "line-opacity", 0.34 * (1 - e));
+        if (map.getLayer("intro-lines")) map.setPaintProperty("intro-lines", "line-opacity", 0.6 * (1 - e));
         if (k < 1) return requestAnimationFrame(fade);
         if (map.getLayer("parcels-fill")) map.setPaintProperty("parcels-fill", "fill-opacity", savedFill);
         if (map.getLayer("intro-lines")) map.removeLayer("intro-lines");
