@@ -226,7 +226,7 @@ body.intro-on .intro, .intro.leaving { display: grid; }
 }
 .intro-veil {
   position: absolute; inset: 0;
-  background: radial-gradient(ellipse 70% 60% at 50% 50%, rgba(8,10,14,.55) 0%, rgba(8,10,14,.82) 60%, rgba(5,6,9,.97) 100%);
+  background: radial-gradient(ellipse 70% 60% at 50% 50%, rgba(8,10,14,.40) 0%, rgba(8,10,14,.74) 60%, rgba(5,6,9,.96) 100%);
   -webkit-backdrop-filter: blur(4px) saturate(.6); backdrop-filter: blur(4px) saturate(.6);
 }
 .intro-grid {

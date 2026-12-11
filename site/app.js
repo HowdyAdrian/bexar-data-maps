@@ -620,7 +620,7 @@
     let drifting = false;
     const drift = () => { if (reduce || !document.body.classList.contains("intro-on")) return;
       drifting = true; map.easeTo({ center: [-98.485, 29.428], zoom: 11.55, duration: 45000, easing: t => t }); };
-    map.loaded() ? drift() : map.once("load", drift);
+    drift();
 
     // Count up to the real parcel total.
     window.BDM_INTRO_READY = true;
