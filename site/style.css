@@ -122,6 +122,12 @@ body[data-theme="dark"] .card .cta { color: #06222A; }
 .ppa-legend .sw { width: 14px; height: 10px; border-radius: var(--radius); flex: none; }
 .ppa-legend .note { color: var(--muted); font-size: 12px; margin-top: 6px; }
 
+/* ZIP focus summary */
+.zip-summary { margin-top: 10px; font-size: 13px; }
+.zip-summary .big { font-family: var(--mono); font-size: 15px; }
+.zip-summary .muted { font-size: 12.5px; }
+.zip-summary button { margin-top: 6px; }
+
 /* Value history on the parcel card */
 .hist { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .hist h4 { font-family: var(--head); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 6px; }

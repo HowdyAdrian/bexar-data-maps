@@ -61,7 +61,7 @@
 
   // ---- State ----
   const params = new URLSearchParams(location.search);
-  const state = { base: "dark", types: new Set(TYPES.map(t => t.key)), selected: null,
+  const state = { zip: null, base: "dark", types: new Set(TYPES.map(t => t.key)), selected: null,
                   color: params.get("color") === "ppa" ? "ppa" : "type" };
 
   // ---- Map ----
@@ -175,6 +175,7 @@
       ...range("tv", "v-min", "v-max"),
       ...range("yb", "y-min", "y-max"),
       ...range("ac", "a-min", "a-max"),
+      ...(state.zip ? [["==", ["to-string", ["get", "z"]], state.zip]] : []),   // ZIP focus hides everything else
     ];
   }
   function applyFilters() {
@@ -186,6 +187,7 @@
   }
   ["v-min", "v-max", "y-min", "y-max", "a-min", "a-max"].forEach(id => $(id).addEventListener("input", applyFilters));
   $("reset").onclick = () => {
+    setZip("");
     ["v-min", "v-max", "y-min", "y-max", "a-min", "a-max"].forEach(id => $(id).value = "");
     state.types = new Set(TYPES.map(t => t.key));
     document.querySelectorAll("#types input").forEach(i => i.checked = true);
@@ -211,15 +213,36 @@
   };
   renderTypes();
 
+  // ---- ZIP focus: show only one ZIP's parcels, with that ZIP's totals ----
+  let zipMeta = null;
+  function setZip(z, fly) {
+    state.zip = z || null;
+    $("zip").value = z || "";
+    setParam("zip", z || null);
+    const box = $("zip-summary");
+    if (!z || !zipMeta) { box.hidden = true; applyFilters(); return; }
+    const b = zipMeta.zips[z], s = (zipMeta.zipStats || {})[z];
+    if (fly && b) map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 30 });
+    if (s) {
+      const top = Object.entries(s[2]).sort((x, y) => y[1] - x[1]).slice(0, 4)
+        .map(([k, n]) => `${(TYPE[k] || TYPE.oth).label}: ${n.toLocaleString()}`).join("<br>");
+      box.innerHTML = `ZIP ${z}: <span class="big">${s[0].toLocaleString()}</span> parcels &middot; <span class="big">${money(s[1])}</span> total value
+        <br><span class="muted">${top}</span><br><button id="zip-clear" class="link">Show all of Bexar County</button>`;
+      box.hidden = false;
+      $("zip-clear").onclick = () => setZip("");
+    }
+    applyFilters();
+  }
+
   // ---- ZIP list and counts ----
   const metaReady = (CFG.meta ? Promise.resolve(CFG.meta) : fetch(CFG.metaUrl).then(r => r.json()))
     .then(meta => {
       renderTypes(meta.counts);
       $("zip").innerHTML += Object.keys(meta.zips).map(z => `<option value="${z}">${z}</option>`).join("");
-      $("zip").onchange = e => {
-        const b = meta.zips[e.target.value];
-        if (b) map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 30 });
-      };
+      zipMeta = meta;
+      $("zip").onchange = e => setZip(e.target.value, true);
+      const startZip = params.get("zip");
+      if (startZip && meta.zips[startZip]) { const go = () => setZip(startZip, !params.get("p")); map.loaded() ? go() : map.once("load", go); }
       return meta;
     }).catch(() => null);
 

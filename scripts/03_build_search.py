@@ -7,7 +7,7 @@
 #                                      first letter of the street name
 #         site/search/id_<NN>.json     property ID search, split by the
 #                                      last two digits of the ID
-#         site/meta/meta.json          ZIP code areas and counts by type
+#         site/meta/meta.json          ZIP code areas, counts by type, and whole-ZIP totals
 #
 # Run: python 03_build_search.py <parcels.geojsonl> <site folder>
 # ============================================================
@@ -21,6 +21,7 @@ addresses = collections.defaultdict(list)
 ids = collections.defaultdict(list)
 counts = collections.Counter()
 zip_pts = collections.defaultdict(lambda: ([], []))
+zip_stats = collections.defaultdict(lambda: [0, 0, collections.Counter()])   # parcels, total value, by type
 
 def shard_letter(address):
     """First letter of the first word that starts with a letter (the street name)."""
@@ -46,6 +47,10 @@ with open(src) as f:
         z = p.get("z")
         if z:
             zip_pts[z][0].append(lon); zip_pts[z][1].append(lat)
+            st = zip_stats[z]
+            st[0] += 1
+            st[1] += int(float(p.get("tv") or 0))
+            st[2][p["c"]] += 1
 
         address = p.get("a", "")
         if address:
@@ -67,6 +72,8 @@ def pct(values, f):
 zip_box = {z: [pct(lo, .02), pct(la, .02), pct(lo, .98), pct(la, .98)]
            for z, (lo, la) in zip_pts.items() if len(lo) >= 25}
 meta = {"zips": dict(sorted(zip_box.items())),
-        "counts": counts, "total": sum(counts.values()), "dataYear": 2026}
+        "counts": counts, "total": sum(counts.values()), "dataYear": 2026,
+        # whole-ZIP totals for the "Focus on a ZIP code" summary
+        "zipStats": {z: [st[0], st[1], dict(st[2])] for z, st in zip_stats.items() if z in zip_box}}
 json.dump(meta, open(os.path.join(site, "meta", "meta.json"), "w"), separators=(",", ":"))
 print(f"{sum(counts.values()):,} parcels; {len(meta['zips'])} ZIP codes")
