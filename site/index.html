@@ -43,11 +43,21 @@
 
     <section>
       <h2>Color parcels by</h2>
-      <div class="seg" role="group" aria-label="Color parcels by">
+      <div class="seg seg-grid" role="group" aria-label="Color parcels by">
         <button data-color="type" class="on">Property type</button>
         <button data-color="ppa">Land value per acre</button>
+        <button data-color="year">Value by year</button>
+        <button data-color="growth">Value growth</button>
       </div>
       <div id="ppa-legend" class="ppa-legend" hidden></div>
+      <div id="hist-controls" class="hist-controls" hidden>
+        <div id="year-pick" class="year-pick" role="group" aria-label="Year"></div>
+        <label id="since-pick" class="field">Growth since
+          <select id="since"></select>
+        </label>
+        <label class="check"><input type="checkbox" id="real"> Show in 2026 dollars (adjust for inflation)</label>
+        <div id="hist-legend" class="ppa-legend"></div>
+      </div>
     </section>
 
     <section>
@@ -105,7 +115,9 @@
     <ul>
       <li>Values are BCAD's appraised values for property tax purposes. They are not sale prices or market appraisals.</li>
       <li>This map is not an official or legal record. Parcel lines are approximate. Check the BCAD record (linked on every parcel) for anything that matters.</li>
-      <li>Older values are in each year's dollars, not adjusted for inflation. Exempt properties often have no value reported in early years, and some exempt values are placeholders.</li>
+      <li>All values are BCAD's total appraised (market) values, not taxable values. Taxable value is often lower because of homestead exemptions and appraisal caps.</li>
+      <li>"Value by year" and "Value growth" draw every year on today's parcel shapes. The inflation option uses the U.S. Consumer Price Index (CPI-U, Bureau of Labor Statistics annual averages; 2026 is the January–November average).</li>
+      <li>Older values are in each year's dollars unless the inflation option is on. Exempt properties often have no value reported in early years, and some exempt values are placeholders.</li>
       <li>Parcels that were split, merged or re-platted since an earlier year have no record for that year. Nothing is estimated.</li>
       <li>About 4,700 shapes with no BCAD account (mostly roads and common areas) are hidden.</li>
     </ul>

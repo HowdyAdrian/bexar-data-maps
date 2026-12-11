@@ -34,6 +34,59 @@
     ["any", ["!", ["has", "lv"]], ["<=", ["to-number", ["get", "lv"], 0], 0], ["<=", ["to-number", ["get", "ac"], 0], 0]], PPA_NONE,
     ["step", ppaExpr, PPA[0].color, ...PPA.slice(1).flatMap(c => [c.min, c.color])]];
   const typeColor = ["match", ["get", "c"], ...TYPES.flatMap(t => [t.key, t.color]), "#C9B79C"];
+  // ---- Value by year and value growth (Version 2, Batch 4) ----
+  // Each parcel carries its total appraised value in earlier years as h98 ... h17 (2026 is tv).
+  const HYEARS = [1998, 2002, 2003, 2007, 2008, 2012, 2017];
+  const hKey = y => y === CFG.dataYear ? "tv" : "h" + String(y).slice(2);
+  // CPI-U, U.S. city average, all items (1982-84=100), BLS annual averages.
+  // 2026 = average of Jan-Nov 2026 (December not yet published when this was built).
+  const CPI = { 1998: 163.0, 2002: 179.9, 2003: 184.0, 2007: 207.342, 2008: 215.303, 2012: 229.594, 2017: 245.12,
+                2026: (325.252 + 326.785 + 330.213 + 333.02 + 335.123 + 333.952 + 333.918 + 334.98 + 336.94 + 337.511 + 336.04) / 11 };
+  const toToday = y => state.real ? CPI[CFG.dataYear] / CPI[y] : 1;
+  const VAL = [
+    { min: 0,       label: "Under $50K",      color: "#46337E" },
+    { min: 50000,   label: "$50K – $100K",    color: "#365C8D" },
+    { min: 100000,  label: "$100K – $200K",   color: "#277F8E" },
+    { min: 200000,  label: "$200K – $300K",   color: "#1FA187" },
+    { min: 300000,  label: "$300K – $500K",   color: "#4AC16D" },
+    { min: 500000,  label: "$500K – $1M",     color: "#9FDA3A" },
+    { min: 1000000, label: "$1M – $5M",       color: "#D8E219" },
+    { min: 5000000, label: "$5M and up",      color: "#FDE725" },
+  ];
+  // Growth classes: average yearly change in total value. Diverging: warm = decline,
+  // neutral gray = roughly flat, blue = growth. On dark maps more growth = lighter; on light maps darker.
+  const GROWTH = [
+    { min: -Infinity, label: "Fell more than 2% a year" },
+    { min: -0.02,     label: "Fell 0–2% a year" },
+    { min: 0,         label: "Grew 0–2% a year" },
+    { min: 0.02,      label: "Grew 2–4% a year" },
+    { min: 0.04,      label: "Grew 4–6% a year" },
+    { min: 0.06,      label: "Grew 6–8% a year" },
+    { min: 0.08,      label: "Grew 8% or more a year" },
+  ];
+  const GROWTH_DARK  = ["#F0913A", "#9C5A2E", "#8A919C", "#1F6F86", "#1597B8", "#3FC3E0", "#A6EAF7"];
+  const GROWTH_LIGHT = ["#C2410C", "#F4A766", "#B8BEC7", "#A6DDEB", "#4FB8D3", "#0B86A8", "#08506A"];
+  const growthColors = () => state.base === "light" ? GROWTH_LIGHT : GROWTH_DARK;
+  const NODATA = "#5C6370";
+  function yearExpr(y) {
+    const v = ["*", ["to-number", ["get", hKey(y)], 0], toToday(y)];
+    return ["case", ["<=", ["to-number", ["get", hKey(y)], 0], 0], NODATA,
+            ["step", v, VAL[0].color, ...VAL.slice(1).flatMap(c => [c.min, c.color])]];
+  }
+  function growthExpr(since) {
+    const n = CFG.dataYear - since, start = ["*", ["to-number", ["get", hKey(since)], 0], toToday(since)];
+    const now = ["to-number", ["get", "tv"], 0];
+    const rate = ["-", ["^", ["/", now, ["max", start, 1]], 1 / n], 1];
+    const cols = growthColors();
+    return ["case", ["any", ["<=", ["to-number", ["get", hKey(since)], 0], 0], ["<=", now, 0]], NODATA,
+            ["step", rate, cols[0], ...GROWTH.slice(1).flatMap((c, i) => [c.min, cols[i + 1]])]];
+  }
+  function colorExpr() {
+    if (state.color === "ppa") return ppaColor;
+    if (state.color === "year") return yearExpr(state.year);
+    if (state.color === "growth") return growthExpr(state.since);
+    return typeColor;
+  }
   const perAcre = p => { const lv = num(p.lv), ac = num(p.ac); return lv > 0 && ac > 0 ? lv / ac : null; };
 
   // ---- Map backgrounds ----
@@ -62,7 +115,10 @@
   // ---- State ----
   const params = new URLSearchParams(location.search);
   const state = { zip: null, base: "dark", types: new Set(TYPES.map(t => t.key)), selected: null,
-                  color: params.get("color") === "ppa" ? "ppa" : "type" };
+                  color: ["ppa", "year", "growth"].includes(params.get("color")) ? params.get("color") : "type",
+                  year: +params.get("yr") || 2026, since: +params.get("since") || 1998, real: params.get("real") === "1" };
+  if (![...HYEARS, CFG.dataYear].includes(state.year)) state.year = CFG.dataYear;
+  if (!HYEARS.includes(state.since)) state.since = 1998;
 
   // ---- Map ----
   if (window.pmtiles && CFG.tilesUrl) {
@@ -105,7 +161,7 @@
     map.addLayer({
       id: "parcels-fill", type: "fill", source: "parcels", ...layerSource,
       paint: {
-        "fill-color": state.color === "ppa" ? ppaColor : typeColor,
+        "fill-color": colorExpr(),
         "fill-opacity": ["case", ["boolean", ["feature-state", "hover"], false], Math.min(fillOpacity + 0.25, 0.95), fillOpacity],
       },
     });
@@ -131,6 +187,7 @@
 
   function setBase(base) {
     state.base = base;
+    renderHistLegend();
     document.body.dataset.theme = base === "light" ? "light" : "dark";
     document.querySelectorAll(".basemaps button").forEach(b => b.classList.toggle("on", b.dataset.base === base));
     stylePending = true;
@@ -140,12 +197,41 @@
 
   // ---- Color mode ----
   function setColor(mode) {
-    state.color = mode;
+    if (mode) state.color = mode;
+    mode = state.color;
     document.querySelectorAll(".seg button").forEach(b => b.classList.toggle("on", b.dataset.color === mode));
     $("ppa-legend").hidden = mode !== "ppa";
-    if (map.getLayer("parcels-fill")) map.setPaintProperty("parcels-fill", "fill-color", mode === "ppa" ? ppaColor : typeColor);
-    setParam("color", mode === "ppa" ? "ppa" : null);
+    $("hist-controls").hidden = !(mode === "year" || mode === "growth");
+    $("year-pick").hidden = mode !== "year";
+    $("since-pick").hidden = mode !== "growth";
+    document.querySelectorAll("#year-pick button").forEach(b => b.classList.toggle("on", +b.dataset.y === state.year));
+    $("since").value = state.since;
+    $("real").checked = state.real;
+    renderHistLegend();
+    if (map.getLayer("parcels-fill")) map.setPaintProperty("parcels-fill", "fill-color", colorExpr());
+    setParam("color", mode === "type" ? null : mode);
+    setParam("yr", mode === "year" && state.year !== CFG.dataYear ? state.year : null);
+    setParam("since", mode === "growth" ? state.since : null);
+    setParam("real", (mode === "year" || mode === "growth") && state.real ? 1 : null);
   }
+  function renderHistLegend() {
+    const box = $("hist-legend"), sw = (c, t) => `<div class="row"><span class="sw" style="background:${c}"></span>${t}</div>`;
+    const dollars = state.real ? `${CFG.dataYear} dollars (adjusted for inflation with the U.S. CPI)` : "each year's own dollars (not adjusted for inflation)";
+    if (state.color === "year") {
+      box.innerHTML = VAL.map(c => sw(c.color, c.label)).join("") + sw(NODATA, `No record or no value reported in ${state.year}`)
+        + `<div class="note">Total appraised value in ${state.year}, in ${dollars}. Today's parcel shapes are used for every year.</div>`;
+    } else if (state.color === "growth") {
+      const cols = growthColors();
+      box.innerHTML = GROWTH.map((c, i) => sw(cols[i], c.label)).slice().reverse().join("") + sw(NODATA, `No value in ${state.since} or ${CFG.dataYear}`)
+        + `<div class="note">Average yearly change in total appraised value, ${state.since} to ${CFG.dataYear}, in ${dollars}.
+           Big jumps usually mean a building was added to vacant land. Exempt values can be placeholders.</div>`;
+    }
+  }
+  $("year-pick").innerHTML = [...HYEARS, CFG.dataYear].map(y => `<button data-y="${y}">${y}</button>`).join("");
+  document.querySelectorAll("#year-pick button").forEach(b => b.onclick = () => { state.year = +b.dataset.y; setColor(); });
+  $("since").innerHTML = HYEARS.map(y => `<option value="${y}">${y}</option>`).join("");
+  $("since").onchange = e => { state.since = +e.target.value; setColor(); };
+  $("real").onchange = e => { state.real = e.target.checked; setColor(); };
   $("ppa-legend").innerHTML = PPA.map(c => `<div class="row"><span class="sw" style="background:${c.color}"></span>${c.label}</div>`).join("")
     + `<div class="row"><span class="sw" style="background:${PPA_NONE}"></span>No land value or acreage</div>`
     + `<div class="note">BCAD ${CFG.dataYear} land value divided by acres. Small lots show high per-acre values.</div>`;
@@ -317,7 +403,9 @@
     if (badges.length) html += `<div class="badges">${badges.join("")}</div>`;
     if (pts.length >= 2) {
       const a = pts[0], b = pts[pts.length - 1], x = b.total / a.total;
-      html += `<p class="headline">${a.year} → ${b.year}: <b>${money(a.total)}</b> → <b>${money(b.total)}</b> (${x >= 1 ? "×" + x.toFixed(1) : "−" + Math.round((1 - x) * 100) + "%"})</p>`;
+      const yrs = b.year - a.year, rate = yrs > 0 ? Math.pow(x, 1 / yrs) - 1 : 0;
+      html += `<p class="headline">${a.year} → ${b.year}: <b>${money(a.total)}</b> → <b>${money(b.total)}</b> (${x >= 1 ? "×" + x.toFixed(1) : "−" + Math.round((1 - x) * 100) + "%"}
+        · ${rate >= 0 ? "+" : "−"}${Math.abs(rate * 100).toFixed(1)}% a year)</p>`;
       html += `<div class="chart">${histChart(pts)}<div class="tip" hidden></div></div>`;
     } else if (pts.length === 1) {
       html += `<p class="headline">Only one year has a reported value (${pts[0].year}: <b>${money(pts[0].total)}</b>).</p>`;
@@ -330,7 +418,7 @@
       else if (r.notReported) html += `<tr><td>${r.year}</td><td colspan="3" class="note">Exempt, no value reported</td></tr>`;
       else html += `<tr title="${r.use}"><td>${r.year}</td><td>${money(r.land)}</td><td>${money(r.impr)}</td><td>${money(r.total)}</td></tr>`;
     }
-    html += `</table></details><p class="foot">BCAD appraised values in each year's dollars (not adjusted for inflation). No data yet for 2018–2025.</p>`;
+    html += `</table></details><p class="foot">Total appraised (market) value from BCAD, in each year's dollars. This is not taxable value, which is lower after exemptions and caps. No data yet for 2018–2025.</p>`;
     box().innerHTML = html;
     wireChart(pts);
   }
