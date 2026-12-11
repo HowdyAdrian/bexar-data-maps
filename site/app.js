@@ -55,24 +55,23 @@
   ];
   // Growth classes: total % change in total appraised value from the "Growth since" year to today.
   // The bands adjust to the starting year (and to the inflation option) so each view shows the spread:
-  // each growth band holds roughly a fifth of the county's parcels. Set from the 2026 data.
+  // eight growth bands, each holding roughly an eighth of the county's parcels (set from the 2026 data).
   const GROWTH_BANDS = {
-    1998: { nominal: [200, 250, 300, 500], real: [50, 70, 100, 200] },
-    2002: { nominal: [150, 200, 250, 300], real: [40, 60, 80, 125] },
-    2003: { nominal: [150, 175, 200, 300], real: [35, 50, 70, 125] },
-    2007: { nominal: [75, 100, 150, 200],  real: [20, 35, 50, 100] },
-    2008: { nominal: [75, 100, 125, 175],  real: [20, 35, 50, 100] },
-    2012: { nominal: [100, 125, 150, 200], real: [35, 50, 70, 125] },
-    2017: { nominal: [40, 60, 80, 100],    real: [10, 20, 30, 60] },
+    1998: { nominal: [175,  225,  250,  275,  325,  400,  750], real: [40,  60,  70,  80,  110,  150,  325] },
+    2002: { nominal: [140,  175,  200,  225,  250,  275,  500], real: [30,  45,  60,  70,  80,  110,  225] },
+    2003: { nominal: [130,  150,  175,  200,  225,  250,  450], real: [30,  40,  50,  60,  70,  100,  200] },
+    2007: { nominal: [80,  100,  110,  120,  140,  175,  325], real: [16,  25,  35,  40,  50,  70,  175] },
+    2008: { nominal: [70,  90,  100,  110,  130,  150,  275], real: [16,  25,  35,  40,  50,  70,  150] },
+    2012: { nominal: [80,  100,  120,  130,  150,  175,  275], real: [25,  40,  50,  60,  80,  100,  175] },
+    2017: { nominal: [40,  50,  60,  70,  80,  90,  150], real: [8,  14,  20,  25,  35,  45,  90] },
   };
   // Heat scale: more growth = deeper, hotter color, on every map style. Decline = violet.
-  const GROWTH_COLORS = ["#8E7CC3", "#FCE38A", "#F9B35B", "#F08439", "#DC4F2A", "#A7222B"];
+  const GROWTH_COLORS = ["#8E7CC3", "#FFF4B8", "#FEE08B", "#FDC46A", "#FBA14F", "#F57B3F", "#E0533A", "#B8323A", "#7E1A33"];
   const growthBands = () => GROWTH_BANDS[state.since][state.real ? "real" : "nominal"];
   const pct = n => "+" + n.toLocaleString() + "%";
   function growthLabels() {
-    const b = growthBands();
-    return ["Lost value", `${pct(0)} to ${pct(b[0])}`, `${pct(b[0])} to ${pct(b[1])}`, `${pct(b[1])} to ${pct(b[2])}`,
-            `${pct(b[2])} to ${pct(b[3])}`, `More than ${pct(b[3])}`];
+    const b = growthBands(), edges = [0, ...b];
+    return ["Lost value", ...edges.map((lo, i) => i < b.length ? `${pct(lo)} to ${pct(b[i])}` : `More than ${pct(lo)}`)];
   }
   const NODATA = "#5C6370";
   function yearExpr(y) {
@@ -231,7 +230,7 @@
       const labels = growthLabels();
       box.innerHTML = labels.map((t, i) => sw(GROWTH_COLORS[i], t)).slice().reverse().join("") + sw(NODATA, `No value in ${state.since} or ${CFG.dataYear}`)
         + `<div class="note">Total change in appraised value from ${state.since} to ${CFG.dataYear}, in ${dollars}.
-           Bands adjust to the starting year so each holds about a fifth of the county's parcels.
+           Bands adjust to the starting year so each holds about an eighth of the county's growing parcels.
            Big jumps usually mean a building was added to vacant land. Exempt values can be placeholders.</div>`;
     }
   }
