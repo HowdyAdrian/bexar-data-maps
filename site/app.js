@@ -615,10 +615,10 @@
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const home = { center: [-98.49, 29.43], zoom: 11 };
 
-    // Slow push-in over the city while the welcome screen is up.
-    map.jumpTo({ center: [-98.505, 29.44], zoom: 10.35 });
+    // Slow push-in, framed tight on the urban core so the county line never shows.
+    const from = { lng: -98.497, lat: 29.437, z: 12.55 }, to = { lng: -98.488, lat: 29.428, z: 12.95 }, span = 45000;
+    map.jumpTo({ center: [from.lng, from.lat], zoom: from.z });
     let raf = 0;
-    const from = { lng: -98.505, lat: 29.44, z: 10.35 }, to = { lng: -98.485, lat: 29.428, z: 11.55 }, span = 45000;
     const t0 = performance.now();
     const step = now => {
       const t = Math.min(1, (now - t0) / span), e = t * (2 - t) * 0.5 + t * 0.5; // gentle ease-out
@@ -626,6 +626,37 @@
       if (t < 1) raf = requestAnimationFrame(step);
     };
     if (!reduce) raf = requestAnimationFrame(step);
+
+    // Blueprint look: parcels drawn as faint signature-blue outlines until the visitor enters.
+    const ready = () => document.body.classList.add("intro-ready");
+    setTimeout(ready, 5000);                       // never leave the screen dark for long
+    let blueprintOn = false, savedFill = null;
+    function blueprint() {
+      if (blueprintOn || !map.getLayer("parcels-fill")) return;
+      blueprintOn = true;
+      savedFill = map.getPaintProperty("parcels-fill", "fill-opacity");
+      map.setPaintProperty("parcels-fill", "fill-opacity", 0);
+      map.addLayer({ id: "intro-lines", type: "line", source: "parcels", ...layerSource,
+        paint: { "line-color": "#00B4D8", "line-opacity": 0.34, "line-width": 0.5 } });
+      map.once("idle", ready);                     // reveal once the first view has drawn
+    }
+    map.on("styledata", blueprint);
+    blueprint();
+    function bloom() {
+      map.off("styledata", blueprint);
+      if (!blueprintOn) return;
+      const target = Array.isArray(savedFill) ? savedFill[savedFill.length - 1] : (savedFill ?? 0.62);
+      const t1 = performance.now(), D = reduce ? 1 : 1500;
+      const fade = now => {
+        const k = Math.min(1, (now - t1) / D), e = 1 - Math.pow(1 - k, 3);
+        if (map.getLayer("parcels-fill")) map.setPaintProperty("parcels-fill", "fill-opacity", target * e);
+        if (map.getLayer("intro-lines")) map.setPaintProperty("intro-lines", "line-opacity", 0.34 * (1 - e));
+        if (k < 1) return requestAnimationFrame(fade);
+        if (map.getLayer("parcels-fill")) map.setPaintProperty("parcels-fill", "fill-opacity", savedFill);
+        if (map.getLayer("intro-lines")) map.removeLayer("intro-lines");
+      };
+      requestAnimationFrame(fade);
+    }
 
     // Count up to the real parcel total.
     window.BDM_INTRO_READY = true;
@@ -651,6 +682,8 @@
       if (done) return; done = true;
       try { localStorage.setItem("bdm-intro-seen", "1"); } catch (e) {}
       cancelAnimationFrame(raf);
+      ready();
+      bloom();
       map.easeTo({ ...home, duration: reduce ? 0 : 1600, easing: t => 1 - Math.pow(1 - t, 3) });
       el.classList.add("leaving");
       document.body.classList.remove("intro-on");
