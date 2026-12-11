@@ -241,6 +241,7 @@
         <tr><td>ZIP code</td><td>${p.z || "–"}</td></tr>
         <tr><td>Property ID</td><td>${p.id}</td></tr>
       </table>
+      <section id="hist" class="hist"><h4>Value history</h4><p class="foot">Loading…</p></section>
       <a class="cta" target="_blank" rel="noopener"
          href="https://bexar.trueautomation.com/clientdb/Property.aspx?cid=110&prop_id=${encodeURIComponent(p.id)}">View official BCAD record &rarr;</a>
       <button id="share" class="share">Copy link to this parcel</button>`;
@@ -248,6 +249,97 @@
     select(p.id);
     setParam("p", p.id);
     $("share").onclick = () => copyLink();
+    showHistory(p);
+  }
+
+  // ---- Value history (Version 2) ----
+  // history/h_NNN.json holds, for each of today's parcels, its records in earlier BCAD years:
+  // [year index, land, improvements, flags, use code]. Flags: 1 exempt with no value reported,
+  // 2 matched by lot number (Geo ID), 4 exempt. Market value = land + improvements.
+  const histCache = {};
+  let histMeta = null;
+  const histBase = CFG.historyBase || "history/";
+  const getJSON = url => fetch(url).then(r => r.ok ? r.json() : null).catch(() => null);
+  const short$ = v => v >= 1e9 ? "$" + (v / 1e9).toFixed(1).replace(/\.0$/, "") + "B" : v >= 1e6 ? "$" + (v / 1e6).toFixed(2).replace(/\.?0+$/, "") + "M"
+    : v >= 1e3 ? "$" + Math.round(v / 1e3) + "K" : "$" + Math.round(v);
+  async function showHistory(p) {
+    const id = String(p.id), box = () => $("hist");
+    histMeta ||= await getJSON(histBase + "meta.json");
+    const file = "h_" + id.slice(-3).padStart(3, "0");
+    histCache[file] ||= getJSON(histBase + file + ".json");
+    const data = await histCache[file];
+    if (!box() || String(state.selected) !== id) return;            // card changed meanwhile
+    if (!histMeta || !data) { box().innerHTML = `<h4>Value history</h4><p class="foot">History could not be loaded.</p>`; return; }
+    const years = histMeta.years, recs = data[id] || [];
+    const rows = years.map((y, i) => {
+      const r = recs.find(r => r[0] === i);
+      if (!r) return { year: y, missing: true };
+      const total = r[1] + r[2];
+      return { year: y, land: r[1], impr: r[2], total, notReported: !!(r[3] & 1), geo: !!(r[3] & 2), exempt: !!(r[3] & 4),
+               use: (histMeta.use[y] || {})[r[4]] || "" };
+    });
+    const tv = num(p.tv), lv = num(p.lv), iv = num(p.iv);
+    rows.push({ year: CFG.dataYear, land: lv, impr: iv, total: tv, current: true, notReported: !(tv > 0) });
+    const pts = rows.filter(r => !r.missing && !r.notReported && r.total > 0);
+    const everExempt = rows.some(r => r.exempt || r.notReported && !r.current);
+    const geo = rows.some(r => r.geo);
+    let html = `<h4>Value history</h4>`;
+    if (!recs.length) {
+      html += `<p class="foot">No earlier BCAD record for this parcel. It was most likely created (subdivided or re-platted) after 2017, or it is a condo unit drawn as part of a shared parcel.</p>`;
+      box().innerHTML = html; return;
+    }
+    const badges = [];
+    if (everExempt) badges.push(`<span class="badge ex" title="Exempt properties often have no value reported in early years, and some exempt values are placeholders that are not reappraised. Treat growth figures with care.">Exempt in some years</span>`);
+    if (geo) badges.push(`<span class="badge" title="The property ID changed, so the older record was matched by its lot number (Geo ID).">Matched by lot number</span>`);
+    if (badges.length) html += `<div class="badges">${badges.join("")}</div>`;
+    if (pts.length >= 2) {
+      const a = pts[0], b = pts[pts.length - 1], x = b.total / a.total;
+      html += `<p class="headline">${a.year} → ${b.year}: <b>${money(a.total)}</b> → <b>${money(b.total)}</b> (${x >= 1 ? "×" + x.toFixed(1) : "−" + Math.round((1 - x) * 100) + "%"})</p>`;
+      html += `<div class="chart">${histChart(pts)}<div class="tip" hidden></div></div>`;
+    } else if (pts.length === 1) {
+      html += `<p class="headline">Only one year has a reported value (${pts[0].year}: <b>${money(pts[0].total)}</b>).</p>`;
+    }
+    html += `<details><summary>All years</summary><table class="years"><tr><th>Year</th><th>Land</th><th>Improv.</th><th>Total</th></tr>`;
+    for (const r of rows.slice().reverse()) {
+      if (r.year === CFG.dataYear) html += `<tr><td>${r.year}</td><td>${money(r.land)}</td><td>${money(r.impr)}</td><td>${money(r.total)}</td></tr>`;
+      if (r.year === CFG.dataYear) { html += `<tr><td>2018–25</td><td colspan="3" class="note">Not yet added</td></tr>`; continue; }
+      if (r.missing) html += `<tr><td>${r.year}</td><td colspan="3" class="note">No record for this parcel</td></tr>`;
+      else if (r.notReported) html += `<tr><td>${r.year}</td><td colspan="3" class="note">Exempt, no value reported</td></tr>`;
+      else html += `<tr title="${r.use}"><td>${r.year}</td><td>${money(r.land)}</td><td>${money(r.impr)}</td><td>${money(r.total)}</td></tr>`;
+    }
+    html += `</table></details><p class="foot">BCAD appraised values in each year's dollars (not adjusted for inflation). No data yet for 2018–2025.</p>`;
+    box().innerHTML = html;
+    wireChart(pts);
+  }
+  function histChart(pts) {
+    const W = 300, H = 112, L = 38, R = 8, T = 8, B = 18;
+    const x0 = 1998, x1 = CFG.dataYear, max = Math.max(...pts.map(p => p.total)) * 1.08;
+    const X = y => L + (y - x0) / (x1 - x0) * (W - L - R), Y = v => T + (1 - v / max) * (H - T - B);
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Total appraised value by year">`;
+    for (const f of [0, .5, 1]) { const v = max / 1.08 * f, y = Y(v);
+      s += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text class="axis" x="${L - 5}" y="${y + 3}" text-anchor="end">${short$(v)}</text>`; }
+    for (const y of [1998, 2007, 2017, x1]) s += `<text class="axis" x="${X(y)}" y="${H - 4}" text-anchor="middle">${y}</text>`;
+    const solid = pts.filter(p => p.year <= 2017), last17 = solid[solid.length - 1], now = pts.find(p => p.current);
+    if (solid.length > 1) s += `<path class="line" d="${solid.map((p, i) => (i ? "L" : "M") + X(p.year) + " " + Y(p.total)).join(" ")}"/>`;
+    if (last17 && now) s += `<path class="gap" d="M${X(last17.year)} ${Y(last17.total)} L${X(now.year)} ${Y(now.total)}"/>`;
+    pts.forEach((p, i) => { s += `<circle class="pt" data-i="${i}" cx="${X(p.year)}" cy="${Y(p.total)}" r="4"/>`; });
+    pts.forEach((p, i) => { s += `<circle class="hit" data-i="${i}" cx="${X(p.year)}" cy="${Y(p.total)}" r="12"/>`; });
+    return s + `</svg>`;
+  }
+  function wireChart(pts) {
+    const chart = document.querySelector("#hist .chart"); if (!chart) return;
+    const tip = chart.querySelector(".tip"), svg = chart.querySelector("svg");
+    const show = el => {
+      const i = +el.dataset.i, p = pts[i], dot = svg.querySelector(`.pt[data-i="${i}"]`);
+      svg.querySelectorAll(".pt.on").forEach(d => d.classList.remove("on")); dot.classList.add("on");
+      const box = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal, k = box.width / vb.width;
+      tip.style.left = dot.cx.baseVal.value * k + "px"; tip.style.top = dot.cy.baseVal.value * k + "px";
+      tip.innerHTML = `${p.year}: <b>${money(p.total)}</b>`; tip.hidden = false;
+      const half = tip.offsetWidth / 2, x = dot.cx.baseVal.value * k;            // keep the tooltip inside the card
+      tip.style.left = Math.min(Math.max(x, half), box.width - half) + "px";
+    };
+    svg.querySelectorAll(".hit").forEach(h => { h.addEventListener("mouseenter", () => show(h)); h.addEventListener("click", () => show(h)); });
+    svg.addEventListener("mouseleave", () => { tip.hidden = true; svg.querySelectorAll(".pt.on").forEach(d => d.classList.remove("on")); });
   }
   function select(id) {
     state.selected = id;

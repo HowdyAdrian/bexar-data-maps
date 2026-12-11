@@ -12,4 +12,6 @@ Run these in order: step 01 in RStudio with **Source**, step 02 with Python. Out
 - `04_clean_history.py <year> <raw file> <output folder>`: standardizes one BCAD "Parcel Value Information" export (CSV or Excel). The raw file is never changed.
 - `05_match_history.py <year> <cleaned CSV> <current parcels CSV> <output folder>`: matches that year to today's parcels by property ID, then by Geo ID, and lists unmatched records with a likely reason.
 
+- `06_build_history_files.py <matched folder> <site folder>`: builds `site/history/`, the small files the parcel card loads to show value history (1,000 files, about 20 KB each when compressed).
+
 Rules and findings live in the project's `05 Notes` folder (`history-cleaning-rules.md`, `history-<year>-findings.md`). Data files are never committed to GitHub.
