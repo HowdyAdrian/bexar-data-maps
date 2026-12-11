@@ -30,6 +30,10 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body data-theme="dark">
+  <script>/* decide before first paint whether the welcome screen shows */
+  (function(){var q=new URLSearchParams(location.search),seen=false;try{seen=localStorage.getItem("bdm-intro-seen")==="1"}catch(e){}
+  var force=q.get("intro")==="1",linked=!!(location.hash||q.get("p")||q.get("zip"));
+  if(force||(!seen&&!linked))document.body.classList.add("intro-on");})();</script>
   <header class="topbar">
     <div class="brand">
       <span class="brand-mark"></span>
@@ -150,6 +154,21 @@
     <button id="card-close" class="card-close" aria-label="Close">&times;</button>
     <div id="card-body"></div>
   </article>
+
+  <div id="intro" class="intro" role="dialog" aria-modal="true" aria-labelledby="intro-title">
+    <div class="intro-veil"></div>
+    <div class="intro-grid"></div>
+    <div class="intro-inner">
+      <p class="intro-eyebrow">Bexar County &middot; Texas</p>
+      <h1 id="intro-title" class="intro-title"><span class="w"><span>Bexar</span></span> <span class="w"><span>Data&nbsp;Maps</span></span></h1>
+      <div class="intro-rule"></div>
+      <p id="intro-count" class="intro-count">Every parcel in Bexar County</p>
+      <button id="intro-enter" class="intro-enter">Enter the map <span class="arr" aria-hidden="true">&rarr;</span></button>
+    </div>
+    <p class="intro-foot">Public Bexar Appraisal District data &middot; Values are tax appraisals, not sale prices</p>
+  </div>
+  <script>/* safety net: if the map code fails to load, a click still lets visitors in */
+  document.getElementById("intro").addEventListener("click",function(){if(!window.BDM_INTRO_READY){document.body.classList.remove("intro-on");this.remove();}});</script>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="https://unpkg.com/pmtiles@3.2.1/dist/pmtiles.js"></script>

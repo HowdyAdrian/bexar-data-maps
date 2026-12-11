@@ -608,6 +608,57 @@
   $("about-close").onclick = () => $("about").close();
   $("about").addEventListener("click", e => { if (e.target === $("about")) $("about").close(); });
 
+  // ---- Welcome screen ----
+  (function intro() {
+    const el = $("intro");
+    if (!document.body.classList.contains("intro-on")) { el.remove(); return; }
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const home = { center: [-98.49, 29.43], zoom: 11 };
+
+    // Slow push-in over the city while the welcome screen is up.
+    map.jumpTo({ center: [-98.505, 29.44], zoom: 10.35 });
+    let drifting = false;
+    const drift = () => { if (reduce || !document.body.classList.contains("intro-on")) return;
+      drifting = true; map.easeTo({ center: [-98.485, 29.428], zoom: 11.55, duration: 45000, easing: t => t }); };
+    map.loaded() ? drift() : map.once("load", drift);
+
+    // Count up to the real parcel total.
+    window.BDM_INTRO_READY = true;
+    metaReady.then(meta => {
+      const total = meta && meta.counts ? Object.values(meta.counts).reduce((a, b) => a + (+b || 0), 0) : 0;
+      if (!total) return;
+      const line = $("intro-count");
+      line.innerHTML = '<span id="intro-n">0</span> parcels mapped';
+      const n = $("intro-n");
+      if (reduce) { n.textContent = total.toLocaleString(); return; }
+      const start = performance.now() + 1500, dur = 1900;
+      const tick = now => {
+        const t = Math.min(1, Math.max(0, (now - start) / dur));
+        const e = 1 - Math.pow(1 - t, 4);
+        n.textContent = Math.round(total * e).toLocaleString();
+        if (t < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+
+    let done = false;
+    function enter() {
+      if (done) return; done = true;
+      try { localStorage.setItem("bdm-intro-seen", "1"); } catch (e) {}
+      if (drifting) map.stop();
+      map.easeTo({ ...home, duration: reduce ? 0 : 1600, easing: t => 1 - Math.pow(1 - t, 3) });
+      el.classList.add("leaving");
+      document.body.classList.remove("intro-on");
+      document.body.classList.add("intro-in");
+      document.removeEventListener("keydown", onKey);
+      setTimeout(() => { el.remove(); document.body.classList.remove("intro-in"); }, 1400);
+    }
+    const onKey = e => { if (e.key === "Enter" || e.key === "Escape" || e.key === " ") { e.preventDefault(); enter(); } };
+    document.addEventListener("keydown", onKey);
+    el.addEventListener("click", enter);
+    $("intro-enter").focus({ preventScroll: true });
+  })();
+
   setColor(state.color);
 
   // ---- Mobile panel ----
