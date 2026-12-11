@@ -617,10 +617,15 @@
 
     // Slow push-in over the city while the welcome screen is up.
     map.jumpTo({ center: [-98.505, 29.44], zoom: 10.35 });
-    let drifting = false;
-    const drift = () => { if (reduce || !document.body.classList.contains("intro-on")) return;
-      drifting = true; map.easeTo({ center: [-98.485, 29.428], zoom: 11.55, duration: 45000, easing: t => t }); };
-    drift();
+    let raf = 0;
+    const from = { lng: -98.505, lat: 29.44, z: 10.35 }, to = { lng: -98.485, lat: 29.428, z: 11.55 }, span = 45000;
+    const t0 = performance.now();
+    const step = now => {
+      const t = Math.min(1, (now - t0) / span), e = t * (2 - t) * 0.5 + t * 0.5; // gentle ease-out
+      map.jumpTo({ center: [from.lng + (to.lng - from.lng) * e, from.lat + (to.lat - from.lat) * e], zoom: from.z + (to.z - from.z) * e });
+      if (t < 1) raf = requestAnimationFrame(step);
+    };
+    if (!reduce) raf = requestAnimationFrame(step);
 
     // Count up to the real parcel total.
     window.BDM_INTRO_READY = true;
@@ -645,7 +650,7 @@
     function enter() {
       if (done) return; done = true;
       try { localStorage.setItem("bdm-intro-seen", "1"); } catch (e) {}
-      if (drifting) map.stop();
+      cancelAnimationFrame(raf);
       map.easeTo({ ...home, duration: reduce ? 0 : 1600, easing: t => 1 - Math.pow(1 - t, 3) });
       el.classList.add("leaving");
       document.body.classList.remove("intro-on");
