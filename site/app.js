@@ -53,20 +53,27 @@
     { min: 1000000, label: "$1M – $5M",       color: "#D8E219" },
     { min: 5000000, label: "$5M and up",      color: "#FDE725" },
   ];
-  // Growth classes: average yearly change in total value. Diverging: warm = decline,
-  // neutral gray = roughly flat, blue = growth. On dark maps more growth = lighter; on light maps darker.
-  const GROWTH = [
-    { min: -Infinity, label: "Fell more than 2% a year" },
-    { min: -0.02,     label: "Fell 0–2% a year" },
-    { min: 0,         label: "Grew 0–2% a year" },
-    { min: 0.02,      label: "Grew 2–4% a year" },
-    { min: 0.04,      label: "Grew 4–6% a year" },
-    { min: 0.06,      label: "Grew 6–8% a year" },
-    { min: 0.08,      label: "Grew 8% or more a year" },
-  ];
-  const GROWTH_DARK  = ["#F0913A", "#9C5A2E", "#8A919C", "#1F6F86", "#1597B8", "#3FC3E0", "#A6EAF7"];
-  const GROWTH_LIGHT = ["#C2410C", "#F4A766", "#B8BEC7", "#A6DDEB", "#4FB8D3", "#0B86A8", "#08506A"];
-  const growthColors = () => state.base === "light" ? GROWTH_LIGHT : GROWTH_DARK;
+  // Growth classes: total % change in total appraised value from the "Growth since" year to today.
+  // The bands adjust to the starting year (and to the inflation option) so each view shows the spread:
+  // each growth band holds roughly a fifth of the county's parcels. Set from the 2026 data.
+  const GROWTH_BANDS = {
+    1998: { nominal: [200, 250, 300, 500], real: [50, 70, 100, 200] },
+    2002: { nominal: [150, 200, 250, 300], real: [40, 60, 80, 125] },
+    2003: { nominal: [150, 175, 200, 300], real: [35, 50, 70, 125] },
+    2007: { nominal: [75, 100, 150, 200],  real: [20, 35, 50, 100] },
+    2008: { nominal: [75, 100, 125, 175],  real: [20, 35, 50, 100] },
+    2012: { nominal: [100, 125, 150, 200], real: [35, 50, 70, 125] },
+    2017: { nominal: [40, 60, 80, 100],    real: [10, 20, 30, 60] },
+  };
+  // Heat scale: more growth = deeper, hotter color, on every map style. Decline = violet.
+  const GROWTH_COLORS = ["#8E7CC3", "#FCE38A", "#F9B35B", "#F08439", "#DC4F2A", "#A7222B"];
+  const growthBands = () => GROWTH_BANDS[state.since][state.real ? "real" : "nominal"];
+  const pct = n => "+" + n.toLocaleString() + "%";
+  function growthLabels() {
+    const b = growthBands();
+    return ["Lost value", `${pct(0)} to ${pct(b[0])}`, `${pct(b[0])} to ${pct(b[1])}`, `${pct(b[1])} to ${pct(b[2])}`,
+            `${pct(b[2])} to ${pct(b[3])}`, `More than ${pct(b[3])}`];
+  }
   const NODATA = "#5C6370";
   function yearExpr(y) {
     const v = ["*", ["to-number", ["get", hKey(y)], 0], toToday(y)];
@@ -74,12 +81,12 @@
             ["step", v, VAL[0].color, ...VAL.slice(1).flatMap(c => [c.min, c.color])]];
   }
   function growthExpr(since) {
-    const n = CFG.dataYear - since, start = ["*", ["to-number", ["get", hKey(since)], 0], toToday(since)];
+    const start = ["*", ["to-number", ["get", hKey(since)], 0], toToday(since)];
     const now = ["to-number", ["get", "tv"], 0];
-    const rate = ["-", ["^", ["/", now, ["max", start, 1]], 1 / n], 1];
-    const cols = growthColors();
+    const change = ["-", ["/", now, ["max", start, 1]], 1];            // 0.5 = +50%
+    const b = growthBands();
     return ["case", ["any", ["<=", ["to-number", ["get", hKey(since)], 0], 0], ["<=", now, 0]], NODATA,
-            ["step", rate, cols[0], ...GROWTH.slice(1).flatMap((c, i) => [c.min, cols[i + 1]])]];
+            ["step", change, GROWTH_COLORS[0], 0, GROWTH_COLORS[1], ...b.flatMap((v, i) => [v / 100, GROWTH_COLORS[i + 2]])]];
   }
   function colorExpr() {
     if (state.color === "ppa") return ppaColor;
@@ -221,9 +228,10 @@
       box.innerHTML = VAL.map(c => sw(c.color, c.label)).join("") + sw(NODATA, `No record or no value reported in ${state.year}`)
         + `<div class="note">Total appraised value in ${state.year}, in ${dollars}. Today's parcel shapes are used for every year.</div>`;
     } else if (state.color === "growth") {
-      const cols = growthColors();
-      box.innerHTML = GROWTH.map((c, i) => sw(cols[i], c.label)).slice().reverse().join("") + sw(NODATA, `No value in ${state.since} or ${CFG.dataYear}`)
-        + `<div class="note">Average yearly change in total appraised value, ${state.since} to ${CFG.dataYear}, in ${dollars}.
+      const labels = growthLabels();
+      box.innerHTML = labels.map((t, i) => sw(GROWTH_COLORS[i], t)).slice().reverse().join("") + sw(NODATA, `No value in ${state.since} or ${CFG.dataYear}`)
+        + `<div class="note">Total change in appraised value from ${state.since} to ${CFG.dataYear}, in ${dollars}.
+           Bands adjust to the starting year so each holds about a fifth of the county's parcels.
            Big jumps usually mean a building was added to vacant land. Exempt values can be placeholders.</div>`;
     }
   }
@@ -405,7 +413,7 @@
       const a = pts[0], b = pts[pts.length - 1], x = b.total / a.total;
       const yrs = b.year - a.year, rate = yrs > 0 ? Math.pow(x, 1 / yrs) - 1 : 0;
       html += `<p class="headline">${a.year} → ${b.year}: <b>${money(a.total)}</b> → <b>${money(b.total)}</b> (${x >= 1 ? "×" + x.toFixed(1) : "−" + Math.round((1 - x) * 100) + "%"}
-        · ${rate >= 0 ? "+" : "−"}${Math.abs(rate * 100).toFixed(1)}% a year)</p>`;
+        · ${x >= 1 ? "+" : "−"}${Math.round(Math.abs(x - 1) * 100).toLocaleString()}% total · ${rate >= 0 ? "+" : "−"}${Math.abs(rate * 100).toFixed(1)}% a year)</p>`;
       html += `<div class="chart">${histChart(pts)}<div class="tip" hidden></div></div>`;
     } else if (pts.length === 1) {
       html += `<p class="headline">Only one year has a reported value (${pts[0].year}: <b>${money(pts[0].total)}</b>).</p>`;
