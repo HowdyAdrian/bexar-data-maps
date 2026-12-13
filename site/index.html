@@ -31,7 +31,7 @@
 </head>
 <body data-theme="dark">
   <script>/* decide before first paint whether the welcome screen shows */
-  (function(){var q=new URLSearchParams(location.search),seen=false;try{seen=localStorage.getItem("bdm-intro-seen")==="1"}catch(e){}
+  (function(){var q=new URLSearchParams(location.search),seen=false;try{seen=sessionStorage.getItem("bdm-intro-seen")==="1"}catch(e){}
   var force=q.get("intro")==="1",linked=!!(location.hash||q.get("p")||q.get("zip"));
   if(force||(!seen&&!linked))document.body.classList.add("intro-on");})();</script>
   <header class="topbar">
